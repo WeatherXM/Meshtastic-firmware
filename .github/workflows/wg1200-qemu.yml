@@ -75,11 +75,27 @@ jobs:
           docker run --rm \
             -e WG1200_SKIP_SIGNING=1 \
             -e PIO_ENV="$PIO_ENV" \
+            -e PLATFORMIO_BUILD_DIR=/workspace/.pio/build \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             --entrypoint bash \
             ghcr.io/meshtastic/gh-action-firmware:develop-esp32s3 \
-            -c 'set -euo pipefail; git config --global --add safe.directory "*"; pio run -e "$PIO_ENV"; chmod -R a+rX ".pio/build/$PIO_ENV"'
+            -c '
+              set -euo pipefail
+              git config --global --add safe.directory "*"
+              # Ensure pioarduino stripped scons-4.8.1 has SCons.Tool.FortranCommon for smart_link
+              patch_scons() {
+                for d in /pio/core/packages/tool-scons*/scons-local-*/SCons/Tool; do
+                  if [ -d "$d" ] && [ ! -f "$d/FortranCommon.py" ]; then
+                    printf "def isfortran(env, source):\n    return False\n" > "$d/FortranCommon.py"
+                  fi
+                done
+              }
+              pio pkg install -e "$PIO_ENV"
+              patch_scons
+              pio run -e "$PIO_ENV"
+              chmod -R a+rX "/workspace/.pio/build/$PIO_ENV"
+            '
 
       # What the emulator needs: the bootloader, the partition table and the
       # app image. A signed image here would mean a signing key got in.
