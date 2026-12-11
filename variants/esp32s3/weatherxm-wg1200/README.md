@@ -490,6 +490,23 @@ You can boot the WG1200 firmware in Espressif's ESP32-S3 QEMU (`qemu-system-xten
 
 ![WG1200 Meshtastic QEMU LCD Preview Sheet](assets/wg1200_preview_sheet.png)
 
+<details>
+<summary>Individual 480×480 QEMU LCD Captures (11 screens)</summary>
+
+| Boot Splash | Home Dashboard | WeatherXM (Top) | WeatherXM (Mid) |
+| :---: | :---: | :---: | :---: |
+| ![01_boot](assets/qemu/wg1200_01_boot.png) | ![02_home](assets/qemu/wg1200_02_home.png) | ![03_weather](assets/qemu/wg1200_03_weather.png) | ![04_weather-2](assets/qemu/wg1200_04_weather-2.png) |
+
+| WeatherXM (Bottom) | WeatherXM (Imperial) | Mesh Nodes | Group Channels |
+| :---: | :---: | :---: | :---: |
+| ![05_weather-3](assets/qemu/wg1200_05_weather-3.png) | ![06_weather-imperial](assets/qemu/wg1200_06_weather-imperial.png) | ![07_nodes](assets/qemu/wg1200_07_nodes.png) | ![08_channels](assets/qemu/wg1200_08_channels.png) |
+
+| Messages | Live Chat | Settings & Tools | |
+| :---: | :---: | :---: | :---: |
+| ![09_messages](assets/qemu/wg1200_09_messages.png) | ![10_chat](assets/qemu/wg1200_10_chat.png) | ![11_settings](assets/qemu/wg1200_11_settings.png) | |
+
+</details>
+
 ### Build Targets
 
 - **`weatherxm-wg1200-tft`**: Production hardware image. In CI or local unsigned builds, set `WG1200_SKIP_SIGNING=1` so `wg1200_safety.py` skips Secure Boot V2 signing. QEMU verifies the boot chain (`rom` → `bootloader` → `app`).

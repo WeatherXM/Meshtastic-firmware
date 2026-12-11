@@ -21,6 +21,22 @@
 	<a href="https://meshtastic.org/docs/">Documentation</a>
 </div>
 
+## WeatherXM WG1200 (D1 Gateway) Edition
+
+This fork adds full **WeatherXM WG1200** support on top of Meshtastic, including non-destructive dual-firmware switching (keeping factory WeatherXM identity and `esp_secure_cert` intact), 480×480 circular ST7701 RGB TFT + touch MUI, a live mesh-wide WeatherXM telemetry dashboard (`WeatherXMTFTView`), concurrent Wi-Fi + `/weather` web dashboard & REST APIs, and automated ESP32-S3 QEMU boot + LCD verification.
+
+👉 **Full WG1200 Architecture, Flashing, REST API & QEMU Guide:** [`variants/esp32s3/weatherxm-wg1200/README.md`](variants/esp32s3/weatherxm-wg1200/README.md)
+
+### WG1200 480×480 LCD Screens (Rendered in ESP32-S3 QEMU)
+
+![WG1200 Meshtastic QEMU LCD Preview Sheet](variants/esp32s3/weatherxm-wg1200/assets/wg1200_preview_sheet.png)
+
+| Home Dashboard | WeatherXM Telemetry (Metric) | WeatherXM Telemetry (Imperial) | Mesh Nodes |
+| :---: | :---: | :---: | :---: |
+| ![Home](variants/esp32s3/weatherxm-wg1200/assets/qemu/wg1200_02_home.png) | ![Weather Metric](variants/esp32s3/weatherxm-wg1200/assets/qemu/wg1200_03_weather.png) | ![Weather Imperial](variants/esp32s3/weatherxm-wg1200/assets/qemu/wg1200_06_weather-imperial.png) | ![Nodes](variants/esp32s3/weatherxm-wg1200/assets/qemu/wg1200_07_nodes.png) |
+
+---
+
 ## Overview
 
 This repository contains the official device firmware for Meshtastic, an open-source LoRa mesh networking project designed for long-range, low-power communication without relying on internet or cellular infrastructure. The firmware supports various hardware platforms, including ESP32, nRF52, RP2040/RP2350, and Linux-based devices.

@@ -67,7 +67,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: 3.x
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: |
             .github/actions/**
@@ -140,7 +140,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: 3.x
+          python-version: "3.12"
 
       - name: Install the QEMU runtime libraries and Pillow
         run: |
