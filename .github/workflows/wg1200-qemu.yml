@@ -85,8 +85,9 @@ jobs:
               git config --global --add safe.directory "*"
               # Ensure pioarduino stripped scons-4.8.1 has SCons.Tool.FortranCommon for smart_link
               patch_scons() {
-                for d in /pio/core/packages/tool-scons*/scons-local-*/SCons/Tool; do
-                  if [ -d "$d" ] && [ ! -f "$d/FortranCommon.py" ]; then
+                find /pio/core/packages -type d -path "*/SCons/Tool" | while read -r d; do
+                  if [ ! -f "$d/FortranCommon.py" ]; then
+                    echo "Patching missing FortranCommon.py in $d"
                     printf "def isfortran(env, source):\n    return False\n" > "$d/FortranCommon.py"
                   fi
                 done
