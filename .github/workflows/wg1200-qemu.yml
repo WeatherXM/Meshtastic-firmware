@@ -65,29 +65,21 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: |
-            .github/actions/**
-            **.ini
-
-      - name: Install PlatformIO
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r .github/actions/setup-base/requirements.txt
-
-      - name: PlatformIO download cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.platformio/.cache
-          key: pio-cache-wg1200-qemu-${{ hashFiles('.github/actions/**', '**.ini') }}
+      - name: Pull Meshtastic ESP32-S3 builder image
+        run: docker pull --quiet ghcr.io/meshtastic/gh-action-firmware:develop-esp32s3
 
       - name: Build
         env:
           PIO_ENV: ${{ matrix.env }}
-        run: pio run -e "$PIO_ENV"
+        run: |
+          docker run --rm \
+            -e WG1200_SKIP_SIGNING=1 \
+            -e PIO_ENV="$PIO_ENV" \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            --entrypoint bash \
+            ghcr.io/meshtastic/gh-action-firmware:develop-esp32s3 \
+            -c 'set -euo pipefail; git config --global --add safe.directory "*"; pio run -e "$PIO_ENV"; chmod -R a+rX ".pio/build/$PIO_ENV"'
 
       # What the emulator needs: the bootloader, the partition table and the
       # app image. A signed image here would mean a signing key got in.
