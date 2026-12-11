@@ -1,0 +1,256 @@
+# WeatherXM WG1200: boot the firmware in Espressif's ESP32-S3 QEMU and save
+# what it draws on the 480x480 panel.
+#
+#   build  two unsigned PlatformIO builds: weatherxm-wg1200-tft (the hardware
+#          image) and weatherxm-wg1200-tft-qemu (the same firmware with a
+#          virtual panel, a simulated mesh and a scripted operator).
+#   qemu   boots both in qemu-system-xtensa -M esp32s3 with a 16 MB flash laid
+#          out as partition-table-wg1200.csv says. The hardware image is
+#          checked to the app's start; the QEMU image boots into the
+#          Meshtastic UI, and the screens it walks through are saved as PNG.
+#
+# Nothing is signed and no secret is used: the WG1200's Secure Boot V2 key
+# never reaches this workflow (WG1200_SKIP_SIGNING), and the job fails if a
+# signed image shows up anyway.
+name: WG1200 QEMU
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wg1200-qemu.yml
+      - boards/weatherxm-wg1200.json
+      - variants/esp32s3/weatherxm-wg1200/**
+      - src/modules/WeatherXM/**
+      - src/platform/extra_variants/weatherxm_wg1200/**
+      - src/graphics/tftSetup.cpp
+      - platformio.ini
+      - variants/esp32/esp32-common.ini
+      - variants/esp32s3/esp32s3.ini
+  push:
+    tags:
+      - wg1200-*
+      - v*-wxm.*
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  QEMU_VERSION: esp-develop-9.2.2-20261109
+  QEMU_TARBALL: qemu-xtensa-softmmu-esp_develop_9.2.2_20261109-x86_64-linux-gnu.tar.xz
+  QEMU_SHA256: fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815
+  # Leave every image unsigned (variants/esp32s3/weatherxm-wg1200/wg1200_safety.py).
+  WG1200_SKIP_SIGNING: "1"
+
+jobs:
+  build:
+    name: Build ${{ matrix.env }} (unsigned)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        env:
+          - weatherxm-wg1200-tft
+          - weatherxm-wg1200-tft-qemu
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Pull Meshtastic ESP32-S3 builder image
+        run: docker pull --quiet ghcr.io/meshtastic/gh-action-firmware:develop-esp32s3
+
+      - name: Build
+        env:
+          PIO_ENV: ${{ matrix.env }}
+        run: |
+          docker run --rm \
+            -e WG1200_SKIP_SIGNING=1 \
+            -e PIO_ENV="$PIO_ENV" \
+            -e PLATFORMIO_BUILD_DIR=/workspace/.pio/build \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            --entrypoint bash \
+            ghcr.io/meshtastic/gh-action-firmware:develop-esp32s3 \
+            -c 'set -euo pipefail; git config --global --add safe.directory "*"; pio run -e "$PIO_ENV"; chmod -R a+rX "/workspace/.pio/build/$PIO_ENV"'
+
+      # What the emulator needs: the bootloader, the partition table and the
+      # app image. A signed image here would mean a signing key got in.
+      - name: Collect the QEMU inputs
+        env:
+          PIO_ENV: ${{ matrix.env }}
+        run: |
+          build=".pio/build/$PIO_ENV"
+          if compgen -G "$build/*-signed.bin" > /dev/null; then
+            echo "::error::a signed image was built; this workflow must stay unsigned"
+            exit 1
+          fi
+          mkdir -p "qemu-inputs/$PIO_ENV"
+          cp "$build/bootloader.bin" "$build/partitions.bin" "qemu-inputs/$PIO_ENV/"
+          app=$(find "$build" -maxdepth 1 -name 'firmware*.bin' ! -name '*.factory.bin' | head -n 1)
+          [ -s "$app" ] || { echo "::error::no app image in $build"; exit 1; }
+          cp "$app" "qemu-inputs/$PIO_ENV/"
+          (cd "qemu-inputs/$PIO_ENV" && sha256sum -- *.bin | tee SHA256SUMS.txt)
+          {
+            echo "### $PIO_ENV (unsigned)"
+            echo '```'
+            cat "qemu-inputs/$PIO_ENV/SHA256SUMS.txt"
+            ls -l "qemu-inputs/$PIO_ENV"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the QEMU inputs
+        uses: actions/upload-artifact@v7
+        with:
+          name: wg1200-qemu-inputs-${{ matrix.env }}
+          path: qemu-inputs/
+          if-no-files-found: error
+          retention-days: 7
+
+  qemu:
+    name: Boot in ESP32-S3 QEMU and capture the LCD
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wg1200-qemu-inputs-*
+          path: qemu-inputs
+          merge-multiple: true
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install the QEMU runtime libraries and Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0
+          python -m pip install pillow
+
+      - name: Espressif QEMU cache
+        id: qemu-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/qemu-esp32
+          key: espressif-qemu-${{ env.QEMU_VERSION }}-linux-x86_64
+
+      - name: Download Espressif QEMU
+        if: steps.qemu-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/qemu-esp32
+          curl -fsSL "https://github.com/espressif/qemu/releases/download/${QEMU_VERSION}/${QEMU_TARBALL}" \
+            -o /tmp/qemu.tar.xz
+          echo "${QEMU_SHA256}  /tmp/qemu.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/qemu.tar.xz -C ~/.local/qemu-esp32
+          rm -f /tmp/qemu.tar.xz
+
+      - name: Locate qemu-system-xtensa
+        run: |
+          bin=$(find ~/.local/qemu-esp32 -type f -name qemu-system-xtensa | head -n 1)
+          [ -x "$bin" ] || { echo "::error::qemu-system-xtensa not found"; exit 1; }
+          "$bin" --version | head -n 1
+          echo "WG1200_QEMU=$bin" >> "$GITHUB_ENV"
+
+      # The logs, the screens and the summary are wanted from a failed boot too.
+      - name: Boot the hardware image (to the app's start)
+        id: boot_hw
+        continue-on-error: true
+        run: |
+          mkdir -p out/logs
+          set -o pipefail
+          python variants/esp32s3/weatherxm-wg1200/wg1200_qemu.py boot \
+            --build-dir qemu-inputs/weatherxm-wg1200-tft --run-dir "$RUNNER_TEMP/run-hw" \
+            --slot ota_0 --until app \
+            --log out/logs/wg1200_qemu_boot_hardware_image.log | tee out/logs/hardware_image.txt
+
+      - name: Boot the QEMU image and capture the LCD
+        id: boot_qemu
+        continue-on-error: true
+        run: |
+          mkdir -p out/logs out/screens
+          set -o pipefail
+          python variants/esp32s3/weatherxm-wg1200/wg1200_qemu.py capture \
+            --build-dir qemu-inputs/weatherxm-wg1200-tft-qemu --run-dir "$RUNNER_TEMP/run-qemu" \
+            --slot ota_0 --until ui --out out/screens \
+            --log out/logs/wg1200_qemu_boot.log | tee out/logs/qemu_image.txt
+
+      - name: Check the screens (480x480, not blank)
+        id: screens
+        continue-on-error: true
+        run: |
+          shopt -s nullglob
+          files=(out/screens/wg1200_[0-9]*.png)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::no screen was captured"; exit 1; }
+          set -o pipefail
+          python variants/esp32s3/weatherxm-wg1200/wg1200_qemu.py verify-png "${files[@]}" | tee out/logs/screens.txt
+          [ -s out/screens/wg1200_preview_sheet.png ] || { echo "::error::no preview sheet"; exit 1; }
+
+      - name: Summary
+        if: always()
+        env:
+          BOOT_HW: ${{ steps.boot_hw.outcome }}
+          BOOT_QEMU: ${{ steps.boot_qemu.outcome }}
+          SCREENS: ${{ steps.screens.outcome }}
+        run: |
+          {
+            echo "## WG1200 in ESP32-S3 QEMU (\`$QEMU_VERSION\`)"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Hardware image \`weatherxm-wg1200-tft\`: boot to the app's start | $BOOT_HW |"
+            echo "| QEMU image \`weatherxm-wg1200-tft-qemu\`: boot into the Meshtastic UI | $BOOT_QEMU |"
+            echo "| LCD screens: 480x480, not blank | $SCREENS |"
+            for part in hardware_image qemu_image screens; do
+              if [ -s "out/logs/$part.txt" ]; then
+                echo
+                echo "### ${part//_/ }"
+                echo '```'
+                grep '^\[wg1200-qemu\]' "out/logs/$part.txt" | grep -v 'QEMU command:' || true
+                echo '```'
+              fi
+            done
+            echo
+            echo "Artifacts: \`wg1200-qemu-boot-logs\` (UART0 logs), \`wg1200-lcd-screenshots\` (PNG screens and the preview sheet)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f out/logs/hardware_image.txt out/logs/qemu_image.txt out/logs/screens.txt
+
+      - name: Upload the boot logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wg1200-qemu-boot-logs
+          path: out/logs/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload the LCD screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wg1200-lcd-screenshots
+          path: out/screens/*.png
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Result
+        env:
+          BOOT_HW: ${{ steps.boot_hw.outcome }}
+          BOOT_QEMU: ${{ steps.boot_qemu.outcome }}
+          SCREENS: ${{ steps.screens.outcome }}
+        run: |
+          [ "$BOOT_HW" = success ] && [ "$BOOT_QEMU" = success ] && [ "$SCREENS" = success ]

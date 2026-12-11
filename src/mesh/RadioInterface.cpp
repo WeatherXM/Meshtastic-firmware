@@ -1,4 +1,7 @@
 #include "RadioInterface.h"
+#ifdef WG1200_QEMU
+#include "wg1200_qemu.h"
+#endif
 #include "Channels.h"
 #include "DisplayFormatters.h"
 #include "LLCC68Interface.h"
@@ -373,6 +376,10 @@ extern SPIClass SPI1;
 
 std::unique_ptr<RadioInterface> initLoRa()
 {
+#ifdef WG1200_QEMU
+    // QEMU only: no SX1262 behind the emulated SPI bus, so the simulated mesh gets a radio of its own.
+    return wg1200QemuCreateRadio();
+#endif
     std::unique_ptr<RadioInterface> rIf = nullptr;
 
 #if ARCH_PORTDUINO

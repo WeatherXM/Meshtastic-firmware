@@ -481,3 +481,60 @@ The WeatherXM WG1200 firmware uses a **SemVer Vendor-Tagged** convention (`<upst
   git tag v2.8.1-wxm.1
   git push origin v2.8.1-wxm.1
   ```
+
+---
+
+## 14. ESP32-S3 QEMU Boot Verification & LCD Screen Extraction
+
+You can boot the WG1200 firmware in Espressif's ESP32-S3 QEMU (`qemu-system-xtensa -M esp32s3`) with a 16 MB flash image laid out per `partition-table-wg1200.csv` and extract real 480×480 LCD PNGs without physical hardware.
+
+![WG1200 Meshtastic QEMU LCD Preview Sheet](assets/wg1200_preview_sheet.png)
+
+<details>
+<summary>Individual 480×480 QEMU LCD Captures (11 screens)</summary>
+
+| Boot Splash | Home Dashboard | WeatherXM (Top) | WeatherXM (Mid) |
+| :---: | :---: | :---: | :---: |
+| ![01_boot](assets/qemu/wg1200_01_boot.png) | ![02_home](assets/qemu/wg1200_02_home.png) | ![03_weather](assets/qemu/wg1200_03_weather.png) | ![04_weather-2](assets/qemu/wg1200_04_weather-2.png) |
+
+| WeatherXM (Bottom) | WeatherXM (Imperial) | Mesh Nodes | Group Channels |
+| :---: | :---: | :---: | :---: |
+| ![05_weather-3](assets/qemu/wg1200_05_weather-3.png) | ![06_weather-imperial](assets/qemu/wg1200_06_weather-imperial.png) | ![07_nodes](assets/qemu/wg1200_07_nodes.png) | ![08_channels](assets/qemu/wg1200_08_channels.png) |
+
+| Messages | Live Chat | Settings & Tools | |
+| :---: | :---: | :---: | :---: |
+| ![09_messages](assets/qemu/wg1200_09_messages.png) | ![10_chat](assets/qemu/wg1200_10_chat.png) | ![11_settings](assets/qemu/wg1200_11_settings.png) | |
+
+</details>
+
+### Build Targets
+
+- **`weatherxm-wg1200-tft`**: Production hardware image. In CI or local unsigned builds, set `WG1200_SKIP_SIGNING=1` so `wg1200_safety.py` skips Secure Boot V2 signing. QEMU verifies the boot chain (`rom` → `bootloader` → `app`).
+- **`weatherxm-wg1200-tft-qemu`**: Identical Meshtastic MUI + `WeatherXMTFTView` firmware with a thin `-DWG1200_QEMU` board/display shim (`LGFX_WG1200_QEMU.h`, `wg1200_qemu.cpp`) that drives QEMU's virtual 480×480 RGB framebuffer, simulates the mesh/weather stations, and exposes a scripted UART0 operator to walk through screens.
+
+### Local Commands
+
+```bash
+# 1. Build unsigned hardware image & QEMU UI image
+WG1200_SKIP_SIGNING=1 pio run -e weatherxm-wg1200-tft -e weatherxm-wg1200-tft-qemu
+
+# 2. Boot smoke-test the hardware image (rom -> bootloader -> app)
+python3 variants/esp32s3/weatherxm-wg1200/wg1200_qemu.py boot \
+  --build-dir .pio/build/weatherxm-wg1200-tft \
+  --slot ota_0 --until app
+
+# 3. Boot the QEMU UI image and capture all 11 480x480 LCD screens + preview sheet
+python3 variants/esp32s3/weatherxm-wg1200/wg1200_qemu.py capture \
+  --build-dir .pio/build/weatherxm-wg1200-tft-qemu \
+  --slot ota_0 --until ui \
+  --out /tmp/wg1200-qemu-screens
+```
+
+### GitHub Actions CI
+
+`.github/workflows/wg1200-qemu.yml` runs on WG1200 PRs, `wg1200-*` / `v*-wxm.*` tags, published releases, and manual `workflow_dispatch`:
+1. Builds both unsigned images (`WG1200_SKIP_SIGNING=1`) and asserts no `-signed.bin` is ever produced in CI.
+2. Boots both images in Espressif QEMU `esp-develop-9.2.2-20261109`.
+3. Captures and validates all 11 480×480 PNG screens + contact sheet (`wg1200_preview_sheet.png`).
+4. Uploads `wg1200-qemu-boot-logs` and `wg1200-lcd-screenshots` as workflow artifacts.
+

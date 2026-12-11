@@ -9,6 +9,10 @@
 #include "driver/gpio.h"
 #include "esp_ota_ops.h"
 
+#ifdef WG1200_QEMU
+#include "wg1200_qemu.h"
+#endif
+
 // Note: earlyInitVariant() runs before consoleInit(), so do NOT use LOG_* macros here!
 
 static void wg1200_safe_restart_handler()
@@ -25,6 +29,14 @@ static void wg1200_safe_restart_handler()
 
 void earlyInitVariant()
 {
+#ifdef WG1200_QEMU
+    // QEMU-only image (weatherxm-wg1200-tft-qemu): halts on a real chip. The emulator reads every
+    // GPIO as 0, so the GPIO 10 / GPIO 38 handling below would see the user button held for 10 s
+    // and roll back to the factory slot; it is skipped, and nothing else in this function differs.
+    wg1200QemuRequireEmulator();
+    esp_ota_mark_app_valid_cancel_rollback();
+    return;
+#endif
     // Protect against historical bootloader GPIO 10 factory reset bug
     gpio_set_direction(GPIO_NUM_10, GPIO_MODE_INPUT_OUTPUT);
     gpio_set_level(GPIO_NUM_10, 1);

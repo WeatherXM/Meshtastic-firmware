@@ -10,6 +10,10 @@ class WeatherXMTFTView
     static void init();
     static void show();
     static void update();
+#ifdef WG1200_QEMU
+    // QEMU only: scrolls the weather panel for the scene director (wg1200_qemu.cpp).
+    static void qemuScrollTo(int32_t y);
+#endif
 
   private:
     static void createUI();
