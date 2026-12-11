@@ -13,6 +13,9 @@
 #if (defined(WG1200) || defined(HAS_WEATHERXM)) && !MESHTASTIC_EXCLUDE_WEATHERXM
 #include "modules/WeatherXM/WeatherXMTFTView.h"
 #endif
+#ifdef WG1200_QEMU
+#include "wg1200_qemu.h"
+#endif
 
 #ifdef ARCH_PORTDUINO
 #include "PortduinoGlue.h"
@@ -423,6 +426,9 @@ void tftSetup(void)
     if (deviceScreen) {
 #if (defined(WG1200) || defined(HAS_WEATHERXM)) && !MESHTASTIC_EXCLUDE_WEATHERXM
         WeatherXMTFTView::init();
+#endif
+#ifdef WG1200_QEMU
+        wg1200QemuUiInit(); // QEMU only: walks the UI and marks frames for the host to capture
 #endif
 #ifdef ARCH_ESP32
         if (!tftSleepObserver) {

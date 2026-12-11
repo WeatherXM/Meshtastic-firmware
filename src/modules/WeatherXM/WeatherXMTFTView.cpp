@@ -469,6 +469,21 @@ void WeatherXMTFTView::update()
     updateTelemetryUI();
 }
 
+#ifdef WG1200_QEMU
+void WeatherXMTFTView::qemuScrollTo(int32_t y)
+{
+    if (!weather_panel) {
+        return;
+    }
+    lv_obj_update_layout(weather_panel);
+    const int32_t maxY = lv_obj_get_scroll_y(weather_panel) + lv_obj_get_scroll_bottom(weather_panel);
+    if (y > maxY) {
+        y = maxY;
+    }
+    lv_obj_scroll_to_y(weather_panel, y < 0 ? 0 : y, LV_ANIM_OFF);
+}
+#endif
+
 void WeatherXMTFTView::updateTelemetryUI()
 {
     if (!weatherXMModule || !weather_panel) {

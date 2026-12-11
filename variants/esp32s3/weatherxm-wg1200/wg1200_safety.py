@@ -47,6 +47,24 @@ def get_clean_version(env, progname):
     return m.group(1) if m else "2.8.1"
 
 
+def signing_skip_reason(pioenv):
+    """Why this build is deliberately left unsigned, or None when it should be signed.
+
+    CI and other keyless builds set WG1200_SKIP_SIGNING=1; QEMU-only images are never signed
+    (they are not for hardware, and must not look like a release binary).
+    """
+    if str(pioenv or "").endswith("-qemu"):
+        return f"{pioenv} is a QEMU-only image"
+    if os.environ.get("WG1200_SKIP_SIGNING", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    ):
+        return "WG1200_SKIP_SIGNING is set"
+    return None
+
+
 def remove_factory_bin(source, target, env):
     """Remove dangerous factory.bin immediately after app bin creation."""
     build_dir = env.subst("$BUILD_DIR")
@@ -72,6 +90,11 @@ def sign_release_bin(source, target, env):
     build_dir = env.subst("$BUILD_DIR")
     progname = env.subst("${PROGNAME}")
     pioenv = env.get("PIOENV")
+
+    skip_reason = signing_skip_reason(pioenv)
+    if skip_reason:
+        print(f"[WG1200 Signing] Unsigned build: {skip_reason}.")
+        return
 
     source_bin = os.path.join(build_dir, f"{progname}.bin")
     if not os.path.isfile(source_bin):
