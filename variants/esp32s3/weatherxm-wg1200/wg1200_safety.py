@@ -16,9 +16,12 @@ import types
 try:
     import SCons.Tool.FortranCommon  # noqa: F401
 except ModuleNotFoundError:
+    import SCons.Tool
+
     _fc = types.ModuleType("SCons.Tool.FortranCommon")
     _fc.isfortran = lambda _env, _source: False
     sys.modules["SCons.Tool.FortranCommon"] = _fc
+    SCons.Tool.FortranCommon = _fc
 
 Import("env")
 
