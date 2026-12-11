@@ -9,6 +9,16 @@ import os
 import re
 import subprocess
 import sys
+import types
+
+# Guard against stripped pioarduino SCons packages that omit SCons.Tool.FortranCommon
+# (imported unconditionally by SCons.Tool.linkCommon.smart_link on Linux CI).
+try:
+    import SCons.Tool.FortranCommon  # noqa: F401
+except ModuleNotFoundError:
+    _fc = types.ModuleType("SCons.Tool.FortranCommon")
+    _fc.isfortran = lambda _env, _source: False
+    sys.modules["SCons.Tool.FortranCommon"] = _fc
 
 Import("env")
 
