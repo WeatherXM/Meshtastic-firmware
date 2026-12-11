@@ -84,6 +84,9 @@ jobs:
           path: ~/.platformio/.cache
           key: pio-cache-wg1200-qemu-${{ hashFiles('.github/actions/**', '**.ini') }}
 
+      - name: Pre-install full PlatformIO SCons (avoids pioarduino stripped scons-4.8.1 collision)
+        run: pio pkg install -g -t "platformio/tool-scons"
+
       - name: Build
         env:
           PIO_ENV: ${{ matrix.env }}
